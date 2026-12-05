@@ -48,7 +48,7 @@ git clone https://github.com/<you>/ai-taskboard
 cd ai-taskboard
 ```
 
-双击 `dash-open.cmd` 即可：它会扫一遍本机 AI agent → 重启服务 → 打开 `http://127.0.0.1:8765/`。
+双击 `dash-open.cmd` 即可：重启服务 → 打开 `http://127.0.0.1:8765/`。**服务启动后会在后台把本机 AI agent 重扫一遍**（约 5 秒），点"换 AGENT"时拿到的就是最新列表。
 
 也可以手动：
 
