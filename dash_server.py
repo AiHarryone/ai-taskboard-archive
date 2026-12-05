@@ -397,6 +397,19 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, json.dumps({"ok": True, "status": st}, ensure_ascii=False))
 
 
+def background_agent_scan() -> None:
+    """服务起来后在后台把本机 agent 扫一遍，换 AGENT 对话框随即更新。"""
+    try:
+        import agent_scan
+        d = agent_scan.scan()
+        TASKS.parent.mkdir(parents=True, exist_ok=True)
+        cfg.AGENTS_JSON.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+        dash._cat_cache.update({"t": 0.0, "v": []})   # 让下一次读重新算
+        print(f"后台扫描完成：本机装了 {d['installed']} / 共 {d['total']} 个 agent")
+    except Exception as e:
+        print(f"后台扫描失败（不影响看板）：{e}")
+
+
 def classify_new_tasks() -> int:
     d = load_tasks()
     changed = 0
@@ -422,6 +435,7 @@ def main() -> int:
     except OSError:
         print(f"端口 {PORT} 已被占用，服务应该已经在跑了")
         return 0
+    threading.Thread(target=background_agent_scan, daemon=True).start()
     n = classify_new_tasks()
     if n:
         print(f"自动归类：{n} 个新任务已归入对应分类")
