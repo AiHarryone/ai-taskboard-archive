@@ -1,6 +1,7 @@
-# 已迁移
+# Moved
 
-这个仓库是 **AI Task Board** 的旧版本存档，已经弃用。
+This repository is an old copy and is no longer maintained.
 
-请改用：<https://github.com/AiHarryone/ai-taskboard>
-落地页：<https://aiharryone.github.io/ai-taskboard/>
+**New home: <https://github.com/AiHarryone/crewboard>**
+
+Live page: <https://aiharryone.github.io/crewboard/>
