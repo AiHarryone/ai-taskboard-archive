@@ -247,6 +247,8 @@ dialog::backdrop{{background:rgba(31,35,40,.35)}}
 .arow2 input{{width:auto;margin:0 8px 0 0;vertical-align:middle}}
 .arow2.off{{color:#8b949e;cursor:not-allowed}}
 .arow2 em{{color:#8b949e;font-style:normal;font-size:11px;margin-left:6px}}
+.scanhint{{margin:-6px 0 10px;font-size:12px;color:#8b949e}}
+.alist{{max-height:56vh;overflow-y:auto}}
 </style></head><body>
 <h1>AI 工作看板</h1><div class="ts">更新于 {d['now']} · 每 20 秒自动刷新</div>
 <div class="grid">
@@ -295,46 +297,13 @@ APP_AGENTS = {
 }
 
 
-def agent_kind(name: str) -> str | None:
-    if name in CLI_AGENTS:
-        return "cli"
-    if name in APP_AGENTS:
-        return "app"
-    return None
-
-
-def agent_available(name: str) -> bool:
+def _probe(spec: dict) -> bool:
     import shutil as _sh
-    if name in CLI_AGENTS:
-        spec = CLI_AGENTS[name]
-        if spec.get("check"):
-            return Path(spec["check"]).exists()
+    if spec.get("check"):
+        return Path(spec["check"]).exists()
+    if spec.get("cmd"):
         return bool(_sh.which(spec["cmd"]))
-    if name in APP_AGENTS:
-        return Path(APP_AGENTS[name]["exe"]).exists()
     return False
-
-
-def agent_options() -> str:
-    cli = []
-    for k in CLI_AGENTS:
-        on = agent_available(k)
-        cli.append(f'<option value="{k}"{" disabled" if not on else ""}>{k}{"" if on else "（未安装）"}</option>')
-    app = []
-    for k, v in APP_AGENTS.items():
-        on = agent_available(k)
-        app.append(f'<option value="{k}"{" disabled" if not on else ""}>{v["label"]}{"" if on else "（未找到）"}</option>')
-    return ('<optgroup label="能直接进对话">' + "".join(cli) + '</optgroup>'
-            '<optgroup label="只能打开应用（任务说明会存文件）">' + "".join(app) + '</optgroup>')
-
-
-def agent_choices_json() -> str:
-    out = []
-    for k in CLI_AGENTS:
-        out.append({"v": k, "label": k, "g": "能直接跑", "ok": agent_available(k)})
-    for k, v in APP_AGENTS.items():
-        out.append({"v": k, "label": v["label"], "g": "只能打开应用", "ok": agent_available(k)})
-    return json.dumps(out, ensure_ascii=False)
 
 
 AGENTS_JSON = _cfg.AGENTS_JSON
@@ -344,9 +313,93 @@ def load_agents() -> dict:
     if not AGENTS_JSON.exists():
         return {"updated": "", "agents": []}
     try:
-        return json.loads(AGENTS_JSON.read_text(encoding="utf-8"))
+        d = json.loads(AGENTS_JSON.read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {"updated": "", "agents": []}
     except Exception:
         return {"updated": "", "agents": []}
+
+_cat_cache: dict = {"t": 0.0, "v": []}
+
+
+def agent_catalog() -> list[dict]:
+    """换 AGENT 用的列表 = 本机扫描结果 + 内置启动模板 + 你配置的应用。
+
+    每次双击快捷方式会先跑 agent_scan.py，所以这里拿到的永远是机器现状：
+    新装的命令行工具会自动出现，卸掉的会变灰。
+    """
+    import time as _time
+    now = _time.time()
+    if _cat_cache["v"] and now - _cat_cache["t"] < 3:
+        return _cat_cache["v"]
+    scan = {r.get("key"): r for r in load_agents().get("agents", []) if r.get("key")}
+    out: list[dict] = []
+    seen: set = set()
+
+    for k, spec in CLI_AGENTS.items():
+        st = scan.get(k) or {}
+        ok = bool(st.get("installed")) or _probe(spec)
+        out.append({"k": k, "label": st.get("name") or k, "g": "能直接进对话", "ok": ok,
+                    "kind": "cli", "launch": spec.get("prompt", ""), "bare": spec.get("bare", ""),
+                    "ver": st.get("version", "")})
+        seen.add(k)
+
+    for k, v in APP_AGENTS.items():
+        out.append({"k": k, "label": v["label"], "g": "只能打开应用", "ok": Path(v["exe"]).exists(),
+                    "kind": "app", "exe": v["exe"], "launch": "", "bare": "", "ver": ""})
+        seen.add(k)
+
+    for k, r in scan.items():
+        if k in seen or not r.get("installed"):
+            continue
+        if r.get("launch"):
+            out.append({"k": k, "label": r["name"], "g": "能直接进对话", "ok": True, "kind": "cli",
+                        "launch": r["launch"], "bare": r.get("bare", ""), "ver": r.get("version", "")})
+        else:
+            out.append({"k": k, "label": r["name"], "g": "检测到了，但没配启动方式", "ok": False,
+                        "kind": "detect", "launch": "", "bare": "", "ver": r.get("version", "")})
+        seen.add(k)
+
+    _cat_cache.update({"t": now, "v": out})
+    return out
+
+
+def agent_spec(name: str) -> dict:
+    for a in agent_catalog():
+        if a["k"] == name:
+            return a
+    return {}
+
+
+def agent_kind(name: str) -> str | None:
+    kind = agent_spec(name).get("kind")
+    return kind if kind in ("cli", "app") else None
+
+
+def agent_available(name: str) -> bool:
+    return bool(agent_spec(name).get("ok"))
+
+
+def agent_options() -> str:
+    cli = [f'<option value="{a["k"]}"{" disabled" if not a["ok"] else ""}>{esc(a["label"])}'
+           f'{"（未安装）" if not a["ok"] else ""}</option>'
+           for a in agent_catalog() if a["kind"] == "cli"]
+    app = [f'<option value="{a["k"]}"{" disabled" if not a["ok"] else ""}>{esc(a["label"])}'
+           f'{"（未找到）" if not a["ok"] else ""}</option>'
+           for a in agent_catalog() if a["kind"] == "app"]
+    return ('<optgroup label="能直接进对话">' + "".join(cli) + '</optgroup>'
+            '<optgroup label="只能打开应用（任务说明会复制到剪贴板）">' + "".join(app) + '</optgroup>')
+
+
+def agent_choices_json() -> str:
+    out = []
+    for a in agent_catalog():
+        out.append({"v": a["k"], "label": a["label"], "g": a["g"], "ok": a["ok"],
+                    "kind": a["kind"], "ver": a.get("ver", "")})
+    return json.dumps(out, ensure_ascii=False)
+
+
+def agents_scanned_at() -> str:
+    return str(load_agents().get("updated") or "")
 
 
 def categories() -> list[str]:
@@ -552,6 +605,7 @@ dialog::backdrop{{background:rgba(31,35,40,.35)}}
 </div></dialog>
 <dialog id="agentDlg"><div class="dlg">
   <h3 id="agentTitle">换 AGENT</h3>
+  <p class="scanhint">本机扫描于 {esc(agents_scanned_at()) or '还没扫过'}，双击桌面快捷方式会重新扫一遍</p>
   <div id="agentList" class="alist"></div>
   <div class="dlgops"><button onclick="document.getElementById('agentDlg').close()">取消</button>
   <button class="primary" onclick="applyAgent()">确定</button></div>
@@ -619,8 +673,21 @@ async function toggleStar(id) {{
     const j = await r.json(); if (j.ok) location.reload(); else alert(j.error || '操作失败');
   }} catch (e) {{ alert('服务没在跑：' + e.message); }}
 }}
+async function refreshAgents() {{
+  try {{
+    const r = await fetch('/api/agents?_=' + Date.now());
+    const j = await r.json();
+    if (Array.isArray(j.agents) && j.agents.length) {{
+      AGENTS.length = 0; j.agents.forEach(a => AGENTS.push(a));
+      const h = document.querySelector('.scanhint');
+      if (h && j.scanned) h.textContent = '本机扫描于 ' + j.scanned + '，双击桌面快捷方式会重新扫一遍';
+    }}
+  }} catch (e) {{ /* 拿不到就用页面里那份 */ }}
+}}
+
 async function pickAgent(id, cur) {{
   const dlg = document.getElementById('agentDlg');
+  await refreshAgents();
   const box = document.getElementById('agentList');
   box.innerHTML = '';
   let last = '';
