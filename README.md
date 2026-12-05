@@ -33,6 +33,8 @@
 | aider | `aider --message "…"` |
 | DeepSeek Harness | `node <dsh>/lib/bin.js headless "…"` |
 
+**每次双击 `dash-open.cmd` 都会重新扫一遍本机**，新装上的工具（哪怕是这里没列过的）会自动出现在"换 AGENT"里；卸掉的会变灰。对话框里会写"本机扫描于 xx:xx"，就是这份列表的新鲜度。
+
 没装的会自动灰掉，不会让你点了报错。
 
 **只能打开应用（GUI）**：豆包工作、WorkBuddy、Trae、TRAE SOLO… 这类没有命令行入口的，选中后只帮你启动应用，并把任务说明复制到剪贴板（进去 Ctrl+V 就贴上）。要加自己的应用，见下面"配置"。
