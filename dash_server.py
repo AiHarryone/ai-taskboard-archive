@@ -116,14 +116,15 @@ def open_task(t: dict, extra_prompt: str | None = None) -> None:
     if not dash.agent_available(agent):
         raise RuntimeError(f"{agent} 没找到（命令行没装或应用路径不存在）")
 
+    spec = dash.agent_spec(agent)
     if kind == "cli":
-        spec = dash.CLI_AGENTS[agent]
         if extra_prompt:
-            launch = spec["prompt"].format(p=clean_cmd_text(extra_prompt, 600), bin=spec.get("bin", ""))
+            launch = spec["launch"].format(p=clean_cmd_text(extra_prompt, 600), bin=cfg.DSH_BIN)
         else:
-            launch = (spec.get("bare") or spec["cmd"]).format(bin=spec.get("bin", ""))
+            bare = (spec.get("bare") or spec["launch"]).format(bin=cfg.DSH_BIN)
+            launch = bare.replace(' "{p}"', "").replace("{p}", "")
     else:
-        launch = f'start "" "{dash.APP_AGENTS[agent]["exe"]}"'
+        launch = f'start "" "{spec["exe"]}"'
         try:  # GUI 应用里 Ctrl+V 就能贴上任务说明
             subprocess.run(["powershell", "-NoProfile", "-Command",
                             f'Set-Clipboard -Value (Get-Content -Raw -Encoding UTF8 "{note}")'],
@@ -194,6 +195,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(500, f"<pre>渲染失败：{dash.esc(e)}</pre>", "text/html")
                 return
             self._send(200, html, "text/html")
+        elif path == "/api/agents":
+            try:
+                rows = json.loads(dash.agent_choices_json())
+                self._send(200, json.dumps({"agents": rows, "scanned": dash.agents_scanned_at()},
+                                           ensure_ascii=False))
+            except Exception as e:
+                self._send(500, json.dumps({"agents": [], "error": str(e)}, ensure_ascii=False))
         elif path == "/api/procs":
             try:
                 d = dash.collect()
