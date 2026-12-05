@@ -1,0 +1,35 @@
+{
+  "updated": "2026-12-05 16:40",
+  "categories": [],
+  "tasks": [
+    {
+      "id": "example-novel",
+      "title": "每天更新一章小说",
+      "platform": "某写作平台",
+      "status": "每天更新中",
+      "progress": "已发 17 章 / 3.5 万字",
+      "today": "第 17 章已发布",
+      "next": "明天发第 18 章（稿子已写好）",
+      "deadline": "2026-12-07",
+      "files": "D:/work/novel",
+      "log": "",
+      "agent": "pi",
+      "star": true
+    },
+    {
+      "id": "example-bounty",
+      "title": "某个编程赏金任务",
+      "platform": "make.fun",
+      "status": "定时执行中",
+      "progress": "本地自测 667,388 分（官方基线 585,405）",
+      "today": "代码和提交材料已备好",
+      "next": "到点由计划任务自动提交",
+      "deadline": "2026-12-08",
+      "files": "",
+      "log": "",
+      "agent": "claude",
+      "star": false
+    }
+  ],
+  "archived": []
+}
