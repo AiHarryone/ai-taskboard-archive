@@ -84,26 +84,36 @@ REGISTRY = [
 SKIP_DIRS = {"node_modules", "cache", "Cache", "logs", "tmp", "backups"}
 
 
-def newest(root: Path) -> tuple[datetime | None, int]:
-    """返回（最近修改时间, 最近 7 天文件数）"""
+def newest(root: Path, max_files: int = 400) -> tuple[datetime | None, int]:
+    """返回（最近修改时间, 最近 7 天文件数）。只走最近改动的目录，扫到 max_files 就停。"""
     if not root.exists():
         return None, 0
     cutoff = datetime.now() - timedelta(days=7)
-    latest, recent = None, 0
+    latest, recent, seen = None, 0, 0
     try:
-        for p in root.rglob("*"):
-            if not p.is_file():
-                continue
-            if any(part in SKIP_DIRS for part in p.parts):
-                continue
+        stack = [root]
+        while stack and seen < max_files:
+            cur = stack.pop()
             try:
-                m = datetime.fromtimestamp(p.stat().st_mtime)
+                entries = list(os.scandir(cur))
             except OSError:
                 continue
-            if latest is None or m > latest:
-                latest = m
-            if m > cutoff:
-                recent += 1
+            for e in entries:
+                seen += 1
+                if seen > max_files:
+                    break
+                try:
+                    if e.is_dir(follow_symlinks=False):
+                        if e.name not in SKIP_DIRS:
+                            stack.append(Path(e.path))
+                        continue
+                    m = datetime.fromtimestamp(e.stat().st_mtime)
+                except OSError:
+                    continue
+                if latest is None or m > latest:
+                    latest = m
+                if m > cutoff:
+                    recent += 1
     except Exception:
         pass
     return latest, recent
