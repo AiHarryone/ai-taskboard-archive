@@ -1,8 +1,0 @@
-__pycache__/
-*.pyc
-*.broken.json
-*.writing
-tasks.json
-agents.json
-dashboard.html
-tmp/
